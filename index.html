@@ -1,366 +1,213 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-us">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Zip Site Viewer</title>
-<meta name="claude:search" content="A tool that opens a zip file of a website, such as a repository downloaded from GitHub, and runs the site right in the page. Drop a zip, pick a page and click around the site's own links. Dark green header with a large preview frame, like a local web server or static site host in the browser.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
-<style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1513);--ink:light-dark(#14201d,#e8efe9);--deep:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--line:light-dark(#d8e2dd,#2a3732);--soft:light-dark(#f2f7f3,#18211e)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-h1{font:700 clamp(32px,6vw,48px)/1.05 "Inter Tight",Inter,sans-serif;margin:0}
-button,select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--ink);padding:0 14px;cursor:pointer}
-button:focus-visible,select:focus-visible,label:focus-within{outline:3px solid var(--coral);outline-offset:2px}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style>
+  <base href="https://cdn.jsdelivr.net/gh/web-ports/hollow-knight-silksong@master/">
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <title>Unity Web Player | Hollow Knight SilkSong</title>
+  <link rel="shortcut icon" href="TemplateData/favicon.ico">
+  <link rel="stylesheet" href="TemplateData/style.css">
 </head>
 <body>
-<style>
-header{background:var(--deep);color:#fff;padding:28px 16px 24px}
-.wrap{max-width:1240px;margin:0 auto}
-header p{margin:8px 0 18px;color:var(--lime);max-width:60ch}
-#drop{display:flex;flex-wrap:wrap;align-items:center;gap:12px;border:2px dashed var(--lime);border-radius:14px;padding:18px;cursor:pointer}
-#drop.over{background:#0a5a4e}
-#drop strong{font-size:18px}
-#drop .pick{background:var(--lime);color:var(--deep);font-weight:600;border-radius:10px;padding:10px 16px}
-#file{position:absolute;opacity:0;width:1px;height:1px}
-</style>
-<header><div class="wrap">
-  <h1>Zip Site Viewer</h1>
-  <p>Download a repo from GitHub (Code → Download ZIP), drop it here, and the website inside runs right in this page.</p>
-  <label id="drop" for="file">
-    <span class="pick">Choose .zip</span>
-    <strong id="dropText">or drop a zip file here</strong>
-    <input id="file" type="file" accept=".zip,application/zip">
-  </label>
-</div></header>
-
-<style>
-main{max-width:1240px;margin:0 auto;padding:16px}
-.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
-.bar select{flex:1 1 240px}
-#status{font-size:14px;margin:0 0 10px;color:light-dark(#4a5a55,#a7b8b1)}
-#status.err{color:var(--coral);font-weight:600}
-.frame{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff;height:min(78vh,900px);position:relative}
-.frame:fullscreen{border-radius:0;height:100vh}
-iframe{border:0;width:100%;height:100%;display:block;background:#fff}
-.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#5d6b66;padding:24px;background:var(--soft)}
-.empty b{display:block;font:700 22px "Inter Tight",sans-serif;color:var(--ink);margin-bottom:6px}
-details{margin-top:18px;font-size:15px}
-details ul{padding-left:20px}
-</style>
-<main>
-  <div class="bar">
-    <select id="pages" aria-label="Page to show" disabled><option>No site loaded</option></select>
-    <button id="home" disabled>Home</button>
-    <button id="reload" disabled>Play here</button>
-    <button id="full" disabled>Full screen</button>
-    <button id="newtab" disabled>Open in new tab</button>
+  <div id="loading-text" style="color:white;font-size:48px;font-family:cursive;text-align:center;margin-top:20px;">LOADING...</div>
+  <div id="unity-container">
+    <canvas id="unity-canvas" width="960" height="600" tabindex="-1"></canvas>
+    <div id="unity-loading-bar">
+      <div id="unity-logo"></div>
+      <div id="unity-progress-bar-empty"><div id="unity-progress-bar-full"></div></div>
+    </div>
+    <div id="unity-warning"></div>
   </div>
-  <p id="status">Waiting for a zip.</p>
-  <div class="frame" id="frameBox">
-    <div class="empty" id="empty"><div><b>Your site shows up here</b>Works with plain HTML/CSS/JS sites and Unity WebGL game builds.</div></div>
-    <iframe id="view" title="Site preview"></iframe>
-  </div>
-  <details>
-    <summary>What works and what doesn't</summary>
-    <ul>
-      <li>Works: HTML pages, CSS, images, fonts, classic scripts, links between pages, <code>fetch()</code> of files in the zip.</li>
-      <li>Doesn't: sites that need a build step (React/Vite source — use their built <code>dist</code> folder zipped), JavaScript modules that <code>import</code> other files, and server code (PHP, Node).</li>
-      <li>Games: Unity WebGL builds (Build, StreamingAssets, TemplateData folders) load their files from the zip, including .gz files. Brotli (.br) builds need a browser that can unpack them.</li>
-      <li>Size: big zips (2 GB and more) open fine — only the files the site asks for are read. A game that loads a huge data file can still run out of memory, especially on phones and Chromebooks.</li>
-      <li>Everything stays in your browser; nothing is uploaded.</li>
-    </ul>
-  </details>
-</main>
+  <script src="jszip.js"></script>
+  <script>
+    const loadingText = document.querySelector("#loading-text");
+    const CACHE_NAME = "hksilksongcache-v3";
+    const CACHE_KEY_ORIGIN = "https://zip-site-viewer-cache.invalid/";
 
-<script>
-{
-const $=id=>document.getElementById(id);
-const MIME={html:'text/html',htm:'text/html',css:'text/css',js:'text/javascript',mjs:'text/javascript',json:'application/json',txt:'text/plain',md:'text/plain',xml:'application/xml',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',ico:'image/x-icon',bmp:'image/bmp',avif:'image/avif',mp3:'audio/mpeg',wav:'audio/wav',ogg:'audio/ogg',m4a:'audio/mp4',mp4:'video/mp4',webm:'video/webm',woff:'font/woff',woff2:'font/woff2',ttf:'font/ttf',otf:'font/otf',eot:'application/vnd.ms-fontobject',wasm:'application/wasm',csv:'text/csv'};
-const ext=p=>(p.split('.').pop()||'').toLowerCase();
-const plain=p=>p.replace(/\.(gz|br|unityweb)$/i,'');
-const mime=p=>MIME[ext(plain(p))]||'application/octet-stream';
-let files=new Map(), blobs=new Map(), datas=new Map(), gets=new Map(), current='', start='';
-
-// read a file from the zip, unpacking .gz / .br the way a web server would
-async function unpack(p){
-  let b=await files.get(p).blob();
-  const h=new Uint8Array(await b.slice(0,2).arrayBuffer());
-  const kind=h[0]===0x1f&&h[1]===0x8b?'gzip':/\.br$/i.test(p)?'brotli':null;
-  if(kind){
-    try{b=await new Response(b.stream().pipeThrough(new DecompressionStream(kind))).blob()}
-    catch(e){/* browser can't unpack it; hand over as-is */}
-  }
-  return new Blob([b],{type:mime(p)});
-}
-
-// Zip reader that only reads the parts it needs, so big zips (2 GB+) work
-async function openZip(file){
-  const rd=async(a,b)=>new DataView(await file.slice(a,b).arrayBuffer());
-  const tl=Math.min(file.size,65557),t=await rd(file.size-tl,file.size);
-  let e=-1;for(let i=tl-22;i>=0;i--)if(t.getUint32(i,true)===0x06054b50){e=i;break}
-  if(e<0)throw new Error('this is not a zip file');
-  let count=t.getUint16(e+10,true),cdSize=t.getUint32(e+12,true),cdOff=t.getUint32(e+16,true);
-  if(e>=20&&t.getUint32(e-20,true)===0x07064b50){
-    const at=Number(t.getBigUint64(e-12,true)),z=await rd(at,at+56);
-    if(z.getUint32(0,true)===0x06064b50){count=Number(z.getBigUint64(32,true));cdSize=Number(z.getBigUint64(40,true));cdOff=Number(z.getBigUint64(48,true))}
-  }
-  const cd=await rd(cdOff,cdOff+cdSize),dec=new TextDecoder(),out=[];
-  for(let o=0,k=0;k<count&&o+46<=cd.byteLength&&cd.getUint32(o,true)===0x02014b50;k++){
-    const method=cd.getUint16(o+10,true),nl=cd.getUint16(o+28,true),xl=cd.getUint16(o+30,true),cl=cd.getUint16(o+32,true);
-    let cs=cd.getUint32(o+20,true),us=cd.getUint32(o+24,true),lh=cd.getUint32(o+42,true);
-    const name=dec.decode(new Uint8Array(cd.buffer,o+46,nl));
-    for(let x=o+46+nl,xe=x+xl;x+4<=xe;){
-      const id=cd.getUint16(x,true),sz=cd.getUint16(x+2,true);
-      if(id===1){let q=x+4;
-        if(us===0xFFFFFFFF){us=Number(cd.getBigUint64(q,true));q+=8}
-        if(cs===0xFFFFFFFF){cs=Number(cd.getBigUint64(q,true));q+=8}
-        if(lh===0xFFFFFFFF){lh=Number(cd.getBigUint64(q,true))}}
-      x+=4+sz;
+    // Cache Storage cannot store file:// request keys. These synthetic keys
+    // are only used inside Cache Storage; actual game requests still use the CDN.
+    function makeCacheKey(filename) {
+      return CACHE_KEY_ORIGIN + encodeURIComponent(filename);
     }
-    out.push({name,dir:name.endsWith('/'),blob:async()=>{
-      const h=await rd(lh,lh+30),s=lh+30+h.getUint16(26,true)+h.getUint16(28,true),d=file.slice(s,s+cs);
-      if(method===0)return d;
-      if(method===8)return new Response(d.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
-      throw new Error(name+' uses a compression type this reader does not know');
-    }});
-    o+=46+nl+xl+cl;
-  }
-  return out;
-}
-const get=p=>{if(!gets.has(p))gets.set(p,unpack(p));return gets.get(p)};
 
-const status=(t,err)=>{$('status').textContent=t;$('status').className=err?'err':''};
-const isExternal=u=>!u||/^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(u.trim());
-function resolve(base,rel){
-  rel=String(rel).trim().replace(/^about:(srcdoc|blank)\/?/i,'').split('#')[0].split('?')[0];
-  if(/^(blob|data|https?):/i.test(rel)||rel.startsWith('//'))return null;
-  try{rel=decodeURIComponent(rel)}catch(e){}
-  const parts=rel.startsWith('/')?[]:base.split('/').slice(0,-1);
-  for(const s of rel.split('/')){if(s==='..')parts.pop();else if(s&&s!=='.')parts.push(s)}
-  let p=parts.join('/');
-  if(files.has(p))return p;
-  if(files.has(p+'/index.html'))return p+'/index.html';
-  if(files.has(p+'.html'))return p+'.html';
-  if(!p&&files.has('index.html'))return 'index.html';
-  return null;
-}
-async function blobUrl(p){
-  if(!blobs.has(p))blobs.set(p,URL.createObjectURL(await get(p)));
-  return blobs.get(p);
-}
-async function dataUrl(p){
-  if(!datas.has(p)){const b=await get(p);datas.set(p,await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(b)}))}
-  return datas.get(p);
-}
-const text=async p=>(await get(p)).text();
+    /* FETCH OVERRIDE */
+    const originalFetch = window.fetch.bind(window);
 
-// runs inside the site's page: serves fetch, XHR and added <script> tags from the zip
-function bootZip(base){
-  const P=(window.parent!==window?window.parent:window.opener).__zipSite;
-  const find=u=>{try{return P.resolve(base,typeof u==='string'?u:(u&&u.url)||String(u))}catch(e){return null}};
-  const of=window.fetch.bind(window);
-  window.fetch=async(u,o)=>{const p=find(u);if(p){const b=await P.get(p);return new Response(b,{status:200,headers:{'Content-Type':P.mime(p),'Content-Length':String(b.size)}})}return of(u,o)};
-  // XMLHttpRequest
-  const X=XMLHttpRequest.prototype,oOpen=X.open,oSend=X.send,oHdr=X.getResponseHeader,oAll=X.getAllResponseHeaders;
-  X.open=function(m,u,...r){this.__zp=find(u);if(!this.__zp)return oOpen.call(this,m,u,...r);this.__rs=1;Object.defineProperty(this,'readyState',{configurable:true,get:()=>this.__rs})};
-  X.send=function(body){
-    if(!this.__zp)return oSend.call(this,body);
-    const x=this,p=x.__zp,fire=t=>{const e=new ProgressEvent(t,{lengthComputable:true,loaded:x.__n||0,total:x.__n||0});x.dispatchEvent(e)};
-    P.get(p).then(async b=>{
-      x.__n=b.size;const t=x.responseType;
-      const res=t==='arraybuffer'?await b.arrayBuffer():t==='blob'?b:t==='json'?JSON.parse(await b.text()):await b.text();
-      const def=(k,v)=>Object.defineProperty(x,k,{configurable:true,value:v});
-      def('status',200);def('statusText','OK');def('response',res);def('responseURL',p);
-      if(!t||t==='text')def('responseText',res);
-      x.__rs=4;fire('loadstart');fire('progress');
-      x.dispatchEvent(new Event('readystatechange'));fire('load');fire('loadend');
-    }).catch(()=>{Object.defineProperty(x,'status',{configurable:true,value:404});x.__rs=4;x.dispatchEvent(new Event('readystatechange'));fire('error');fire('loadend')});
-  };
-  X.getResponseHeader=function(h){if(!this.__zp)return oHdr.call(this,h);h=h.toLowerCase();return h==='content-type'?P.mime(this.__zp):h==='content-length'?String(this.__n||0):null};
-  X.getAllResponseHeaders=function(){return this.__zp?'content-type: '+P.mime(this.__zp)+'\r\n':oAll.call(this)};
-  // remember blobs a page makes, so scripts made from them can run inline
-  const made=new Map(),oURL=URL.createObjectURL;
-  URL.createObjectURL=o=>{const u=oURL(o);if(o instanceof Blob)made.set(u,o);return u};
-  // added <script src> → inline copy (script files from blob: are blocked here)
-  const N=Node.prototype,oApp=N.appendChild,oIns=N.insertBefore;
-  const swap=(parent,n,ref)=>{
-    if(!n||n.tagName!=='SCRIPT'||n.__z)return false;
-    const s=n.getAttribute('src');if(!s)return false;
-    const p=find(s),blob=made.get(s);if(!p&&!blob)return false;
-    n.__z=1;
-    (blob?blob.text():P.get(p).then(b=>b.text())).then(t=>{
-      const c=document.createElement('script');
-      for(const a of n.attributes)if(a.name!=='src'&&a.name!=='async'&&a.name!=='defer')c.setAttribute(a.name,a.value);
-      c.textContent=t.replace(/\/\/# sourceMappingURL=.*$/m,'');c.__z=1;
-      try{ref&&ref.parentNode===parent?oIns.call(parent,c,ref):oApp.call(parent,c)}catch(e){oApp.call(document.head,c)}
-      setTimeout(()=>n.dispatchEvent(new Event('load')));
-    }).catch(()=>setTimeout(()=>n.dispatchEvent(new Event('error'))));
-    return true;
-  };
-  N.appendChild=function(n){return swap(this,n)?n:oApp.call(this,n)};
-  N.insertBefore=function(n,r){return swap(this,n,r)?n:oIns.call(this,n,r)};
-}
+    window.fetch = async function(resource, options) {
+      const url = typeof resource === "string" ? resource : resource.url;
+      let cleanPath;
+      try {
+        cleanPath = new URL(url, document.baseURI).pathname.split("/").pop();
+      } catch (e) {
+        return originalFetch(resource, options);
+      }
 
-async function fixCss(css,base,seen=new Set()){
-  // inline local @import
-  const imps=[...css.matchAll(/@import\s+(?:url\()?\s*['"]?([^'")\s;]+)['"]?\s*\)?[^;]*;/g)];
-  for(const m of imps){
-    if(isExternal(m[1]))continue;
-    const p=resolve(base,m[1]);
-    if(p&&!seen.has(p)){seen.add(p);css=css.replace(m[0],await fixCss(await text(p),p,seen))}
-  }
-  const urls=[...new Set([...css.matchAll(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g)].map(m=>m[2]))];
-  for(const u of urls){
-    if(isExternal(u)||u.startsWith('data:'))continue;
-    const p=resolve(base,u); if(!p)continue;
-    const d=await dataUrl(p);
-    css=css.split(u).join(d);
-  }
-  return css;
-}
-
-async function buildPage(path){
-  const doc=new DOMParser().parseFromString(await text(path),'text/html');
-  const esc=s=>s.replace(/<\/script/gi,'<\\/script');
-  for(const l of doc.querySelectorAll('link[rel~="stylesheet"][href]')){
-    const h=l.getAttribute('href'); if(isExternal(h))continue;
-    const p=resolve(path,h); if(!p){l.remove();continue}
-    const s=doc.createElement('style'); if(l.media)s.media=l.media;
-    s.textContent=await fixCss(await text(p),p); l.replaceWith(s);
-  }
-  for(const s of doc.querySelectorAll('style'))s.textContent=await fixCss(s.textContent,path);
-  for(const s of doc.querySelectorAll('script[src]')){
-    const h=s.getAttribute('src'); if(isExternal(h))continue;
-    const p=resolve(path,h); if(!p)continue;
-    const n=doc.createElement('script');
-    for(const a of s.attributes)if(!['src','defer','async','integrity','crossorigin'].includes(a.name))n.setAttribute(a.name,a.value);
-    n.textContent=esc(await text(p));
-    if(s.hasAttribute('defer')){n.dataset.zipDefer='1';s.remove();doc.body.appendChild(n)}else s.replaceWith(n);
-  }
-  const attrs=[['img','src'],['source','src'],['video','src'],['video','poster'],['audio','src'],['track','src'],['input','src'],['embed','src'],['link[rel*="icon"]','href'],['object','data']];
-  for(const [sel,a] of attrs)for(const el of doc.querySelectorAll(sel+'['+a+']')){
-    const v=el.getAttribute(a); if(isExternal(v)||v.startsWith('data:'))continue;
-    const p=resolve(path,v); if(p)el.setAttribute(a,await blobUrl(p));
-  }
-  for(const el of doc.querySelectorAll('[srcset]')){
-    const out=[];
-    for(const part of el.getAttribute('srcset').split(',')){
-      const [u,...d]=part.trim().split(/\s+/); const p=!isExternal(u)&&resolve(path,u);
-      out.push([p?await blobUrl(p):u,...d].join(' '));
-    }
-    el.setAttribute('srcset',out.join(', '));
-  }
-  for(const el of doc.querySelectorAll('[style*="url("]'))el.setAttribute('style',await fixCss(el.getAttribute('style'),path));
-  // fetch patch so the site can load its own json/text files
-  const boot=doc.createElement('script');
-  boot.textContent=`(${bootZip.toString()})(${JSON.stringify(path)});`;
-  doc.head.prepend(boot);
-  return '<!DOCTYPE html>'+doc.documentElement.outerHTML;
-}
-
-function hookLinks(d,path,go){
-  d.addEventListener('click',e=>{
-    const a=e.target.closest&&e.target.closest('a[href]'); if(!a)return;
-    const h=a.getAttribute('href');
-    if(h.startsWith('#'))return;
-    if(isExternal(h)){e.preventDefault();window.open(a.href,'_blank','noopener');return}
-    const p=resolve(path,h);
-    if(p&&ext(p).startsWith('htm')){e.preventDefault();go(p,h.split('#')[1])}
-    else if(p){e.preventDefault();blobUrl(p).then(u=>window.open(u,'_blank'))}
-  });
-}
-
-// open the site in a new about:blank tab
-let tab=null;
-async function tabShow(path,hash){
-  if(!tab||tab.closed)return;
-  const html=await buildPage(path);
-  const d=tab.document; d.open(); d.write(html); d.close();
-  try{tab.history.replaceState(null,'','about:blank')}catch(e){}
-  hookLinks(d,path,tabShow);
-  if(hash){const t=d.getElementById(hash);if(t)t.scrollIntoView()}
-}
-// stop the copy in the preview so only one copy of the site runs
-function stopHere(msg){
-  $('view').removeAttribute('srcdoc'); $('view').src='about:blank';
-  $('empty').innerHTML='<div><b>'+msg+'</b>Press Play here to run it in this page instead.</div>';
-  $('empty').hidden=false;
-}
-async function openTab(){
-  tab=window.open('about:blank','_blank');
-  if(!tab){status('Your browser blocked the new tab. Open this viewer full page (not beside the chat) and try again.',true);return}
-  try{tab.document.title='Loading…'}catch(e){status('The new tab opened, but this browser will not let the viewer fill it. Try opening the viewer full page.',true);return}
-  stopHere('Running in the other tab');
-  status('Opening '+current+' in a new tab…');
-  await tabShow(current);
-  status('Opened '+current+' in a new about:blank tab.');
-}
-
-async function show(path,hash){
-  current=path; $('pages').value=path;
-  status('Opening '+path+'…');
-  try{
-    const html=await buildPage(path);
-    const fr=$('view');
-    fr.onload=()=>{
-      status('Showing '+path+' · '+files.size+' files in zip');
-      const d=fr.contentDocument; if(!d)return;
-      hookLinks(d,path,show);
-      if(hash){const t=d.getElementById(hash);if(t)t.scrollIntoView()}
+      const cache = await caches.open(CACHE_NAME);
+      const cachedResponse = await cache.match(makeCacheKey(cleanPath));
+      if (cachedResponse) return cachedResponse;
+      return originalFetch(resource, options);
     };
-    fr.srcdoc=html; $('empty').hidden=true;
-  }catch(err){status('Could not open '+path+': '+err.message,true)}
-}
 
-async function load(file){
-  status('Reading '+file.name+' ('+(file.size/1e6).toFixed(0)+' MB)…');
-  try{
-    let list;
-    try{list=await openZip(file)}
-    catch(e){
-      status(e.name==='NotReadableError'?'Your computer would not let the page read "'+file.name+'". Make sure the download finished, move the zip into your Downloads folder (not Google Drive), then pick it again with Choose .zip.':'That file could not be read as a zip: '+e.message,true);
-      return;
+    /* CACHE CHECK */
+    async function isCached() {
+      const cache = await caches.open(CACHE_NAME);
+      return !!(await cache.match(makeCacheKey("CACHE_COMPLETE")));
     }
-    const zip={files:Object.fromEntries(list.map(z=>[z.name,z]))};
-    blobs.forEach(u=>URL.revokeObjectURL(u)); blobs=new Map(); datas=new Map(); gets=new Map(); files=new Map();
-    const names=Object.keys(zip.files).filter(n=>!zip.files[n].dir&&!n.startsWith('__MACOSX/')&&!/(^|\/)\.git\//.test(n));
-    // drop the repo-main/ folder GitHub adds
-    const tops=new Set(names.map(n=>n.split('/')[0]));
-    const strip=tops.size===1&&names.every(n=>n.includes('/'))?[...tops][0]+'/':'';
-    for(const n of names)files.set(n.slice(strip.length),zip.files[n]);
-    const pages=[...files.keys()].filter(p=>/\.html?$/i.test(p)).sort((a,b)=>a.split('/').length-b.split('/').length||a.localeCompare(b));
-    if(!pages.length){status('No .html page in this zip, so there is no website to show.',true);return}
-    const prefer=['index.html','docs/index.html','dist/index.html','build/index.html','public/index.html','site/index.html'];
-    start=prefer.find(p=>files.has(p))||pages.find(p=>/(^|\/)index\.html?$/i.test(p))||pages[0];
-    $('pages').innerHTML=pages.map(p=>`<option>${p.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';')}</option>`).join('');
-    for(const id of ['pages','home','reload','full','newtab'])$(id).disabled=false;
-    $('dropText').textContent=file.name+' loaded — drop another to switch';
-    window.__zipSite={files,resolve,mime,get};
-    // big zips (games) don't start by themselves, so you can pick where to run them
-    if(file.size>300e6){current=start;$('pages').value=start;stopHere('Big zip loaded — ready to play');status(files.size+' files ready. Press Open in new tab (smoother) or Play here.')}
-    else show(start);
-  }catch(err){status('That file could not be read as a zip: '+err.message,true)}
-}
 
-$('file').addEventListener('change',e=>{const f=e.target.files[0];if(f)load(f);e.target.value=''});
-const drop=$('drop');
-for(const t of ['dragenter','dragover'])drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over')});
-for(const t of ['dragleave','drop'])drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over')});
-drop.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)load(f)});
-document.addEventListener('dragover',e=>e.preventDefault());
-document.addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer&&e.dataTransfer.files[0];if(f&&e.target!==drop&&!drop.contains(e.target))load(f)});
-$('pages').addEventListener('change',e=>show(e.target.value));
-$('home').addEventListener('click',()=>show(start));
-$('reload').addEventListener('click',()=>show(current));
-$('newtab').addEventListener('click',openTab);
-$('full').addEventListener('click',()=>{const b=$('frameBox');(b.requestFullscreen?b.requestFullscreen():Promise.reject()).catch(()=>status('Full screen is not allowed here.',true))});
-}
-</script>
+    async function cleanupOldCaches() {
+      const cacheNames = await caches.keys();
+      await Promise.all(cacheNames.map(name => {
+        if (name !== CACHE_NAME && name.includes("hksilksong")) {
+          console.log("Deleting old cache:", name);
+          return caches.delete(name);
+        }
+      }));
+    }
+
+    /* UNZIP */
+    async function unzipAndStore(zipBlob) {
+      if (!zipBlob) throw new Error("ZIP is missing");
+      loadingText.textContent = "EXTRACTING ASSETS...";
+
+      const zip = await JSZip.loadAsync(zipBlob);
+      const files = Object.values(zip.files).filter(f => !f.dir);
+      const cache = await caches.open(CACHE_NAME);
+      let processed = 0;
+      const batchSize = 10;
+
+      for (let i = 0; i < files.length; i += batchSize) {
+        const batch = files.slice(i, i + batchSize);
+        await Promise.all(batch.map(async file => {
+          const blob = await file.async("blob");
+          await cache.put(makeCacheKey(file.name), new Response(blob));
+          processed++;
+          loadingText.textContent = `EXTRACTING ASSETS... (${processed}/${files.length})`;
+        }));
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+
+      await cache.put(makeCacheKey("CACHE_COMPLETE"), new Response("ok"));
+      console.log("Cache complete");
+    }
+
+    /* DOWNLOAD */
+    let loadedBytes = 0;
+
+    async function fetchWithProgress(url) {
+      const response = await originalFetch(url);
+      if (!response.ok) throw new Error("Failed to fetch: " + url + " (" + response.status + ")");
+
+      const reader = response.body.getReader();
+      const chunks = [];
+      let received = 0;
+
+      while (true) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        received += value.length;
+        loadedBytes += value.length;
+        chunks.push(value);
+        const mbDone = (loadedBytes / (1024 * 1024)).toFixed(2);
+        loadingText.textContent = `DOWNLOADING ASSETS... (${mbDone} MB / 1986.64 MB)`;
+      }
+
+      const fullBuffer = new Uint8Array(received);
+      let offset = 0;
+      for (const chunk of chunks) {
+        fullBuffer.set(chunk, offset);
+        offset += chunk.length;
+      }
+      return fullBuffer.buffer;
+    }
+
+    /* MERGE */
+    async function mergeFiles(parts) {
+      console.log("Downloading parts:", parts.length);
+      const buffers = await Promise.all(parts.map(part => fetchWithProgress(part)));
+      return new Blob(buffers);
+    }
+
+    function getParts(file, start, end) {
+      const parts = [];
+      for (let i = start; i <= end; i++) parts.push(file + ".part" + i);
+      return parts;
+    }
+
+    /* MAIN */
+    (async () => {
+      try {
+        await cleanupOldCaches();
+
+        if (!(await isCached())) {
+          loadingText.textContent = "DOWNLOADING ASSETS...";
+          const webglzip = await mergeFiles(getParts("StreamingAssets/aa/WebGL.zip", 1, 100));
+          await unzipAndStore(webglzip);
+        } else {
+          loadingText.textContent = "LOADING FROM CACHE...";
+        }
+
+        const canvas = document.querySelector("#unity-canvas");
+        const loadingBar = document.querySelector("#unity-loading-bar");
+        const progressBarFull = document.querySelector("#unity-progress-bar-full");
+        const warningBanner = document.querySelector("#unity-warning");
+
+        function unityShowBanner(msg, type) {
+          function update() {
+            warningBanner.style.display = warningBanner.children.length ? "block" : "none";
+          }
+          const div = document.createElement("div");
+          div.innerHTML = msg;
+          warningBanner.appendChild(div);
+          if (type === "error") {
+            div.style = "background:red;padding:10px;";
+          } else {
+            if (type === "warning") div.style = "background:yellow;padding:10px;";
+            setTimeout(() => {
+              warningBanner.removeChild(div);
+              update();
+            }, 5000);
+          }
+          update();
+        }
+
+        const buildUrl = "Build";
+        const config = {
+          dataUrl: buildUrl + "/w-pt.data.unityweb",
+          frameworkUrl: buildUrl + "/w-pt.framework.js.unityweb",
+          codeUrl: buildUrl + "/w-pt.wasm.unityweb",
+          streamingAssetsUrl: "StreamingAssets",
+          companyName: "EDUrocks Group, Truffled, GN-Math",
+          productName: "Hollow Knight SilkSong",
+          productVersion: "1.0",
+          showBanner: unityShowBanner
+        };
+
+        loadingBar.style.display = "block";
+        const script = document.createElement("script");
+        script.src = "https://cdn.jsdelivr.net/gh/web-ports/hollow-knight-silksong@master/Build/w-pt.loader.js";
+
+        script.onload = () => {
+          createUnityInstance(canvas, config, progress => {
+            progressBarFull.style.width = (progress * 100) + "%";
+          }).then(() => {
+            loadingBar.remove();
+            loadingText.remove();
+          }).catch(err => {
+            console.error("Unity startup failed:", err);
+            loadingText.textContent = "UNITY ERROR: " + (err.message || err);
+          });
+        };
+
+        script.onerror = () => {
+          loadingText.textContent = "ERROR: Unity loader could not be downloaded.";
+          console.error("Unity loader failed:", script.src);
+        };
+        document.body.appendChild(script);
+      } catch (err) {
+        console.error(err);
+        loadingText.textContent = "ERROR: " + err.message;
+      }
+    })();
+  </script>
 </body>
 </html>
